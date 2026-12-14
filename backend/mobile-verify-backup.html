@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secure QR Authentication</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            background: #101827;
+            color: white;
+            font-family: Arial, sans-serif;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 380px;
+            padding: 30px 24px;
+            text-align: center;
+            background: #1e293b;
+            border-radius: 18px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        h2 {
+            margin-top: 0;
+        }
+
+        p {
+            color: #cbd5e1;
+            line-height: 1.5;
+        }
+
+        input {
+            width: 100%;
+            padding: 14px;
+            margin: 15px 0;
+            border: 1px solid #475569;
+            border-radius: 9px;
+            background: #0f172a;
+            color: white;
+            font-size: 20px;
+            text-align: center;
+            letter-spacing: 8px;
+        }
+
+        button {
+            width: 100%;
+            padding: 14px;
+            margin-top: 12px;
+            border: none;
+            border-radius: 9px;
+            color: white;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .approve {
+            background: #16a34a;
+        }
+
+        .reject {
+            background: #dc2626;
+        }
+
+        #message {
+            margin-top: 18px;
+            font-weight: bold;
+            line-height: 1.5;
+        }
+
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h2>🛡️ Secure Login</h2>
+
+        <p id="description">
+            A login request has been initiated from your computer.
+            Enter your authentication PIN to continue.
+        </p>
+
+        <input
+            type="password"
+            id="pinInput"
+            placeholder="Enter PIN"
+            inputmode="numeric"
+            pattern="[0-9]*"
+            maxlength="4"
+            autocomplete="off"
+        >
+
+        <button class="approve" id="approveBtn"
+            onclick="authenticateAndApprove()">
+            ✓ Approve Login
+        </button>
+
+        <button class="reject" id="rejectBtn"
+            onclick="rejectLogin()">
+            ✕ Reject Login
+        </button>
+
+        <div id="message"></div>
+    </div>
+
+    <script>
+        const params = new URLSearchParams(window.location.search);
+        const sessionId = params.get('sessionId');
+
+        const pinInput = document.getElementById('pinInput');
+        const approveBtn = document.getElementById('approveBtn');
+        const rejectBtn = document.getElementById('rejectBtn');
+        const message = document.getElementById('message');
+        const description = document.getElementById('description');
+
+        let requestFinished = false;
+
+        function showMessage(text, color = '#f87171') {
+            message.textContent = text;
+            message.style.color = color;
+        }
+
+        function finishRequest(text, color) {
+            requestFinished = true;
+            showMessage(text, color);
+            pinInput.disabled = true;
+            approveBtn.disabled = true;
+            rejectBtn.disabled = true;
+        }
+
+        if (!sessionId) {
+            finishRequest('Invalid QR login session.');
+        }
+
+        async function authenticateAndApprove() {
+            if (requestFinished) return;
+
+            const pin = pinInput.value.trim();
+
+            if (!/^[0-9]{4}$/.test(pin)) {
+                showMessage('Please enter your 4-digit PIN.');
+                return;
+            }
+
+            approveBtn.disabled = true;
+            rejectBtn.disabled = true;
+            showMessage('Verifying PIN...', '#facc15');
+
+            try {
+                const response = await fetch('/api/auth/verify', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        sessionId: sessionId,
+                        pin: pin
+                    })
+                });
+
+                const data = await response.json();
+
+                if (response.ok && data.success) {
+                    finishRequest(
+                        '✓ Login approved successfully!',
+                        '#4ade80'
+                    );
+                    description.textContent =
+                        'You have successfully approved this login.';
+                } else if (data.locked) {
+                    finishRequest(
+                        'Too many incorrect attempts. Session locked.'
+                    );
+                } else if (response.status === 404) {
+                    finishRequest('Session expired or invalid.');
+                } else {
+                    pinInput.value = '';
+                    showMessage(
+                        data.message || 'Incorrect PIN. Please try again.'
+                    );
+                    approveBtn.disabled = false;
+                    rejectBtn.disabled = false;
+                }
+            } catch (error) {
+                showMessage('Network error. Please try again.');
+                approveBtn.disabled = false;
+                rejectBtn.disabled = false;
+            }
+        }
+
+        async function rejectLogin() {
+            if (requestFinished) return;
+
+            approveBtn.disabled = true;
+            rejectBtn.disabled = true;
+            showMessage('Rejecting login request...', '#facc15');
+
+            try {
+                const response = await fetch('/api/auth/reject', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        sessionId: sessionId
+                    })
+                });
+
+                const data = await response.json();
+
+                if (response.ok && data.success) {
+                    finishRequest(
+                        '✕ Login request rejected.',
+                        '#f87171'
+                    );
+                    description.textContent =
+                        'You have rejected this login request.';
+                } else {
+                    finishRequest(
+                        data.message || 'Unable to reject this request.'
+                    );
+                }
+            } catch (error) {
+                showMessage('Network error. Please try again.');
+                approveBtn.disabled = false;
+                rejectBtn.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>

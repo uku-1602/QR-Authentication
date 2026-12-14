@@ -1,0 +1,358 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secure QR Authentication</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            background: #101827;
+            color: white;
+            font-family: Arial, sans-serif;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 380px;
+            padding: 30px 24px;
+            text-align: center;
+            background: #1e293b;
+            border-radius: 18px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        h2 {
+            margin-top: 0;
+        }
+
+        p {
+            color: #cbd5e1;
+            line-height: 1.5;
+        }
+
+        input {
+            width: 100%;
+            padding: 14px;
+            margin-top: 12px;
+            border: 1px solid #475569;
+            border-radius: 9px;
+            background: #0f172a;
+            color: white;
+            font-size: 17px;
+        }
+
+        button {
+            width: 100%;
+            padding: 14px;
+            margin-top: 12px;
+            border: none;
+            border-radius: 9px;
+            color: white;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .approve {
+            background: #16a34a;
+        }
+
+        .reject {
+            background: #dc2626;
+        }
+
+        #message {
+            margin-top: 18px;
+            font-weight: bold;
+            line-height: 1.5;
+        }
+
+        .hint {
+            font-size: 13px;
+            color: #94a3b8;
+        }
+    </style>
+</head>
+
+<body>
+
+    <main class="container">
+
+        <h2>🛡️ Secure Login</h2>
+
+        <p id="description">
+            A login request has been initiated from your computer.
+            Enter your authentication password to approve it.
+        </p>
+
+        <form id="authForm">
+
+            <input
+                id="passwordInput"
+                type="password"
+                placeholder="Enter authentication password"
+                autocomplete="current-password"
+                minlength="8"
+                maxlength="256"
+                required
+            >
+
+            <button
+                class="approve"
+                id="approveBtn"
+                type="submit"
+            >
+                ✓ Verify Password & Approve
+            </button>
+
+        </form>
+
+        <button
+            class="reject"
+            id="rejectBtn"
+            type="button"
+        >
+            ✕ Reject Login
+        </button>
+
+        <p class="hint">
+            Your password is checked by the server and is not stored in this browser.
+        </p>
+
+        <div id="message" role="status" aria-live="polite"></div>
+
+    </main>
+
+    <script>
+        const params = new URLSearchParams(window.location.search);
+        const sessionId = params.get('sessionId');
+
+        const authForm = document.getElementById('authForm');
+        const passwordInput = document.getElementById('passwordInput');
+        const approveBtn = document.getElementById('approveBtn');
+        const rejectBtn = document.getElementById('rejectBtn');
+        const message = document.getElementById('message');
+        const description = document.getElementById('description');
+
+        let requestFinished = false;
+
+        function showMessage(text, color = '#f87171') {
+            message.textContent = text;
+            message.style.color = color;
+        }
+
+        function finishRequest(text, color = '#f87171') {
+            requestFinished = true;
+
+            showMessage(text, color);
+
+            approveBtn.disabled = true;
+            rejectBtn.disabled = true;
+            passwordInput.disabled = true;
+        }
+
+        // ======================================
+        // PASSWORD AUTHENTICATION
+        // ======================================
+
+        async function authenticateAndApprove(event) {
+            event.preventDefault();
+
+            if (requestFinished) return;
+
+            if (!sessionId) {
+                finishRequest('Invalid QR login session.');
+                return;
+            }
+
+            const password = passwordInput.value;
+
+            if (!password) {
+                showMessage('Please enter your password.');
+                return;
+            }
+
+            approveBtn.disabled = true;
+            rejectBtn.disabled = true;
+
+            showMessage(
+                'Verifying password securely...',
+                '#facc15'
+            );
+
+            try {
+                const response = await fetch(
+                    '/api/auth/verify-password',
+                    {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            sessionId,
+                            password
+                        })
+                    }
+                );
+
+                const data = await response.json().catch(() => ({}));
+
+                // Clear the password field after the request.
+                passwordInput.value = '';
+
+                if (response.ok && data.success) {
+
+                    finishRequest(
+                        '✓ Login approved successfully!',
+                        '#4ade80'
+                    );
+
+                    description.textContent =
+                        'Your password was verified. The computer login is approved.';
+
+                    return;
+                }
+
+                if (
+                    data.status === 'LOCKED' ||
+                    response.status === 409 ||
+                    response.status === 404
+                ) {
+                    finishRequest(
+                        data.message || 'This QR session is no longer active.'
+                    );
+
+                    return;
+                }
+
+                const remaining = Number.isInteger(data.attemptsRemaining)
+                    ? ` ${data.attemptsRemaining} attempt(s) remaining.`
+                    : '';
+
+                showMessage(
+                    (data.message || 'Password verification failed.') + remaining
+                );
+
+                approveBtn.disabled = false;
+                rejectBtn.disabled = false;
+
+                passwordInput.focus();
+
+            } catch (error) {
+
+                console.error('Authentication error:', error);
+
+                showMessage(
+                    'Unable to contact the server. Please try again.'
+                );
+
+                approveBtn.disabled = false;
+                rejectBtn.disabled = false;
+            }
+        }
+
+        // ======================================
+        // REJECT LOGIN
+        // ======================================
+
+        async function rejectLogin() {
+
+            if (requestFinished) return;
+
+            if (!sessionId) {
+                finishRequest('Invalid QR login session.');
+                return;
+            }
+
+            approveBtn.disabled = true;
+            rejectBtn.disabled = true;
+
+            showMessage(
+                'Rejecting login request...',
+                '#facc15'
+            );
+
+            try {
+
+                const response = await fetch(
+                    '/api/auth/reject',
+                    {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            sessionId
+                        })
+                    }
+                );
+
+                const data = await response.json().catch(() => ({}));
+
+                if (response.ok && data.success) {
+
+                    finishRequest(
+                        '✕ Login request rejected.',
+                        '#f87171'
+                    );
+
+                    description.textContent =
+                        'You have rejected this login request.';
+
+                } else {
+
+                    finishRequest(
+                        data.message || 'Unable to reject this request.'
+                    );
+                }
+
+            } catch (error) {
+
+                console.error('Reject request error:', error);
+
+                showMessage('Network error. Please try again.');
+
+                approveBtn.disabled = false;
+                rejectBtn.disabled = false;
+            }
+        }
+
+        // ======================================
+        // EVENT LISTENERS
+        // ======================================
+
+        authForm.addEventListener(
+            'submit',
+            authenticateAndApprove
+        );
+
+        rejectBtn.addEventListener(
+            'click',
+            rejectLogin
+        );
+
+        if (!sessionId) {
+            finishRequest('Invalid QR login session.');
+        }
+
+    </script>
+
+</body>
+</html>

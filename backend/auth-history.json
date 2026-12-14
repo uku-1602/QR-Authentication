@@ -1,0 +1,52 @@
+[
+  {
+    "id": "4f9fb871-170e-44f1-9977-774890ad0fa9",
+    "timestamp": "2026-11-12T11:22:04.004Z",
+    "sessionId": "9a903e06-c3ba-47f0-83d7-8456ea0f3d2b",
+    "result": "EXPIRED",
+    "ipAddress": "127.0.0.1",
+    "userAgent": "curl/8.22.0",
+    "attemptsUsed": 0,
+    "reason": "QR session expired"
+  },
+  {
+    "id": "5821e0ae-f3b6-42ac-8d82-c5b3e812c1ef",
+    "timestamp": "2026-11-12T11:29:02.261Z",
+    "sessionId": "a90d9f58-9abf-4391-8829-3c67e01081b3",
+    "result": "EXPIRED",
+    "ipAddress": "127.0.0.1",
+    "userAgent": "curl/8.22.0",
+    "attemptsUsed": 0,
+    "reason": "QR session expired"
+  },
+  {
+    "id": "1b70fb54-b481-4463-994b-bde230e05d27",
+    "timestamp": "2026-11-12T11:30:24.191Z",
+    "sessionId": "56454110-2f49-43ca-a617-1e92637c8518",
+    "result": "SUCCESS",
+    "ipAddress": "127.0.0.1",
+    "userAgent": "curl/8.22.0",
+    "attemptsUsed": 0,
+    "reason": "Password verified"
+  },
+  {
+    "id": "ccb57d3e-c482-4826-8db0-dd7ac84ec174",
+    "timestamp": "2026-11-12T11:31:06.912Z",
+    "sessionId": "461e1091-fb69-4ccf-a303-783d7b9787c4",
+    "result": "SUCCESS",
+    "ipAddress": "127.0.0.1",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+    "attemptsUsed": 0,
+    "reason": "Password verified"
+  },
+  {
+    "id": "7a10dd27-7172-4f7f-a36e-0d06cc8caa42",
+    "timestamp": "2026-11-16T19:11:27.032Z",
+    "sessionId": "a32d6725-48d1-4d46-9a7f-668f166660f4",
+    "result": "SUCCESS",
+    "ipAddress": "127.0.0.1",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+    "attemptsUsed": 0,
+    "reason": "Password verified"
+  }
+]

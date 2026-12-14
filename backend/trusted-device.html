@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trusted Device Enrollment</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 24px 16px;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: #101827;
+      color: #ffffff;
+      font-family: Arial, sans-serif;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 420px;
+      padding: 28px;
+      background: #1c293b;
+      border: 1px solid #34445b;
+      border-radius: 18px;
+    }
+
+    h1 {
+      margin-top: 0;
+      font-size: 25px;
+    }
+
+    .subtitle {
+      color: #b9c5d6;
+      line-height: 1.5;
+      font-size: 14px;
+    }
+
+    label {
+      display: block;
+      margin-top: 18px;
+      margin-bottom: 7px;
+      font-size: 14px;
+      font-weight: bold;
+    }
+
+    input {
+      width: 100%;
+      padding: 13px;
+      border: 1px solid #52647c;
+      border-radius: 9px;
+      background: #101827;
+      color: white;
+      font-size: 15px;
+    }
+
+    button {
+      width: 100%;
+      margin-top: 22px;
+      padding: 14px;
+      border: none;
+      border-radius: 9px;
+      background: #2478ed;
+      color: white;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    #message {
+      display: none;
+      margin-top: 18px;
+      padding: 13px;
+      border-radius: 9px;
+      line-height: 1.5;
+      font-size: 14px;
+      overflow-wrap: anywhere;
+    }
+
+    .success {
+      display: block !important;
+      background: #123d2c;
+      color: #9cf0bd;
+    }
+
+    .error {
+      display: block !important;
+      background: #4a2025;
+      color: #ffb6b6;
+    }
+
+    .note {
+      margin-top: 20px;
+      color: #aab8ca;
+      font-size: 12px;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+
+<body>
+  <main class="container">
+    <h1>📱 Trusted Device Enrollment</h1>
+
+    <p class="subtitle">
+      Register your Samsung Galaxy S24 as a trusted device
+      for secure QR login authentication.
+    </p>
+
+    <form id="enrollmentForm">
+      <label for="deviceName">Device name</label>
+      <input
+        id="deviceName"
+        type="text"
+        value="Utkarsh's Samsung Galaxy S24"
+        maxlength="40"
+        required
+      >
+
+      <label for="enrollmentCode">Enrollment code</label>
+      <input
+        id="enrollmentCode"
+        type="password"
+        placeholder="Enter your enrollment code"
+        autocomplete="off"
+        required
+      >
+
+      <button id="registerButton" type="submit">
+        Register This Device
+      </button>
+    </form>
+
+    <div id="message" role="status" aria-live="polite"></div>
+
+    <p class="note">
+      Your private cryptographic key stays on this phone.
+      Only your public key is sent to the authentication server.
+      Do not clear this browser's site data after enrollment,
+      or the locally stored private key may be lost.
+    </p>
+  </main>
+
+  <script>
+    const form = document.getElementById("enrollmentForm");
+    const button = document.getElementById("registerButton");
+    const message = document.getElementById("message");
+
+    const DB_NAME = "SecureQRTrustedDevices";
+    const STORE_NAME = "keys";
+    const KEY_ID = "samsung-galaxy-s24";
+
+    function showMessage(text, type) {
+      message.textContent = text;
+      message.className = type;
+    }
+
+    function openKeyDatabase() {
+      return new Promise((resolve, reject) => {
+        const request = indexedDB.open(DB_NAME, 1);
+
+        request.onupgradeneeded = () => {
+          const db = request.result;
+
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            db.createObjectStore(STORE_NAME);
+          }
+        };
+
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    }
+
+    async function savePrivateKey(privateKey, deviceName) {
+      const db = await openKeyDatabase();
+
+      return new Promise((resolve, reject) => {
+        const transaction = db.transaction(STORE_NAME, "readwrite");
+        const store = transaction.objectStore(STORE_NAME);
+
+        store.put({
+          privateKey,
+          deviceName,
+          savedAt: new Date().toISOString()
+        }, KEY_ID);
+
+        transaction.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+
+        transaction.onerror = () => {
+          db.close();
+          reject(transaction.error);
+        };
+      });
+    }
+
+    async function existingPrivateKey() {
+      const db = await openKeyDatabase();
+
+      return new Promise((resolve, reject) => {
+        const transaction = db.transaction(STORE_NAME, "readonly");
+        const request = transaction.objectStore(STORE_NAME).get(KEY_ID);
+
+        request.onsuccess = () => {
+          const result = request.result;
+          db.close();
+          resolve(result || null);
+        };
+
+        request.onerror = () => {
+          db.close();
+          reject(request.error);
+        };
+      });
+    }
+
+    async function registerDevice(deviceName, enrollmentCode) {
+      if (!window.isSecureContext || !window.crypto?.subtle) {
+        throw new Error(
+          "Secure browser connection is required. Open this page using your HTTPS Cloudflare URL."
+        );
+      }
+
+      // Avoid accidentally replacing an existing device key.
+      const existing = await existingPrivateKey();
+
+      if (existing) {
+        throw new Error(
+          "A private key is already stored on this phone. Do not generate another key. This device may already be enrolled."
+        );
+      }
+
+      // Generate a P-256 ECDSA key pair on this phone.
+      const keyPair = await crypto.subtle.generateKey(
+        {
+          name: "ECDSA",
+          namedCurve: "P-256"
+        },
+        true,
+        ["sign", "verify"]
+      );
+
+      // Export the public key for backend registration.
+      const publicKeyJwk = await crypto.subtle.exportKey(
+        "jwk",
+        keyPair.publicKey
+      );
+
+      // Export temporarily so we can re-import the private key
+      // as non-extractable before storing it on the phone.
+      let temporaryPrivateJwk = await crypto.subtle.exportKey(
+        "jwk",
+        keyPair.privateKey
+      );
+
+      const protectedPrivateKey = await crypto.subtle.importKey(
+        "jwk",
+        temporaryPrivateJwk,
+        {
+          name: "ECDSA",
+          namedCurve: "P-256"
+        },
+        false,
+        ["sign"]
+      );
+
+      // Discard the temporary exported private-key data.
+      temporaryPrivateJwk = null;
+
+      // Send ONLY the public key and enrollment code to the backend.
+      const response = await fetch(
+        `${window.location.origin}/api/register`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            username: deviceName,
+            publicKey: publicKeyJwk,
+            enrollmentCode: enrollmentCode
+          })
+        }
+      );
+
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          result.message || result.error || `Registration failed (${response.status}).`
+        );
+      }
+
+      // Store the non-extractable private CryptoKey locally.
+      await savePrivateKey(protectedPrivateKey, deviceName);
+
+      return result;
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      const deviceName =
+        document.getElementById("deviceName").value.trim();
+
+      const enrollmentCode =
+        document.getElementById("enrollmentCode").value;
+
+      if (!deviceName || !enrollmentCode) {
+        showMessage("Please enter the device name and enrollment code.", "error");
+        return;
+      }
+
+      button.disabled = true;
+      button.textContent = "Registering...";
+      message.className = "";
+
+      try {
+        await registerDevice(deviceName, enrollmentCode);
+
+        showMessage(
+          "✅ Samsung Galaxy S24 registered successfully! Your private key is stored on this phone.",
+          "success"
+        );
+
+        form.reset();
+        document.getElementById("deviceName").value = deviceName;
+        document.getElementById("enrollmentCode").value = "";
+        button.textContent = "Device Registered";
+      } catch (error) {
+        showMessage("❌ " + error.message, "error");
+        button.disabled = false;
+        button.textContent = "Register This Device";
+      }
+    });
+
+    // Check whether this browser already has a locally stored key.
+    existingPrivateKey()
+      .then((existing) => {
+        if (existing) {
+          showMessage(
+            "A trusted-device private key is already stored in this browser. Do not enroll again or clear browser data.",
+            "success"
+          );
+          button.disabled = true;
+          button.textContent = "Key Already Stored";
+        }
+      })
+      .catch(() => {
+        showMessage(
+          "Could not access secure browser storage. Please check browser settings.",
+          "error"
+        );
+      });
+  </script>
+</body>
+</html>
