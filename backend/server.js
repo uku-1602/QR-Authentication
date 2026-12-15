@@ -1,4 +1,4 @@
-
+require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const crypto = require('crypto');
@@ -24,7 +24,7 @@ app.use(express.static(__dirname));
 
 const pendingChallenges = new Map();
 
-const PORT = 5000;
+const PORT = process.env.PORT || 5000;
 const EXPIRES_IN_SECONDS = 60;
 const MAX_ATTEMPTS = 3;
 const MAX_HISTORY_ENTRIES = 5000;
@@ -63,8 +63,14 @@ const PASSWORD_HASH = crypto.scryptSync(
 );
 
 // Persistent storage locations.
-const DEVICE_FILE = path.join(__dirname, 'devices.json');
-const HISTORY_FILE = path.join(__dirname, 'auth-history.json');
+const DATA_DIR = process.env.DATA_DIR || __dirname;
+
+if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+}
+
+const DEVICE_FILE = path.join(DATA_DIR, 'devices.json');
+const HISTORY_FILE = path.join(DATA_DIR, 'auth-history.json');
 
 // ==========================================
 // DEVICE STORAGE (LEGACY COMPATIBILITY)
